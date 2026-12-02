@@ -7,6 +7,7 @@ use App\Services\XlsxExporter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 
 class AdminFactureController extends Controller
 {
@@ -140,7 +141,8 @@ class AdminFactureController extends Controller
         $path = $this->uploadDir() . DIRECTORY_SEPARATOR . $filename;
 
         if (! is_file($path)) {
-            abort(404, 'Fichier introuvable.');
+            Log::warning('Document de facture absent du dossier', ['path' => $path]);
+            abort(404, "Le fichier {$filename} est absent du serveur (dossier : {$this->uploadDir()}). Vérifiez FACTURES_UPLOAD_DIR dans le .env.");
         }
 
         return response()->file($path, [
@@ -195,34 +197,7 @@ class AdminFactureController extends Controller
 
     private function filtered(Request $request): Builder
     {
-        $query = Facture::query();
-
-        $search = trim((string) $request->query('search', ''));
-        $depuis = trim((string) $request->query('depuis', ''));
-        $jusqu = trim((string) $request->query('jusqu', ''));
-        $nature = trim((string) $request->query('nature', ''));
-
-        if ($search !== '') {
-            $query->where(function (Builder $q) use ($search) {
-                $q->where('numero_facture', 'like', "%{$search}%")
-                    ->orWhere('numero_bc', 'like', "%{$search}%")
-                    ->orWhere('objet_facture', 'like', "%{$search}%");
-            });
-        }
-
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $depuis)) {
-            $query->where('date_facture', '>=', $depuis);
-        }
-
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $jusqu)) {
-            $query->where('date_facture', '<=', $jusqu);
-        }
-
-        if ($nature !== '') {
-            $query->where('nature_operation', $nature);
-        }
-
-        return $query;
+        return Facture::query()->filtrer($request);
     }
 
     private function saveDoc(UploadedFile $file, string $field, ?int $idx = null): ?string
@@ -252,7 +227,7 @@ class AdminFactureController extends Controller
 
     private function uploadDir(): string
     {
-        return public_path('uploads/factures');
+        return config('services.factures_upload_dir');
     }
 
     private function fmtDate(?string $date): string

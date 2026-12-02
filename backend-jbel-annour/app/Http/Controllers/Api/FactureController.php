@@ -44,9 +44,15 @@ class FactureController extends Controller
             'doc_bon_commande' => array_values(array_filter((array) $request->file('doc_bon_commande', []))),
         ];
 
+        // Un fournisseur ne peut déposer que sous son propre ICE (l'admin reste libre).
+        $user = $request->user();
+        if ($user && ! $user->is_admin) {
+            $data['ice_fournisseur'] = $user->ice;
+        }
+
         $v = $this->valider($data, $fichiers);
 
-        // Enregistrement des fichiers dans public/uploads/factures (seuls les noms vont en base).
+        // Enregistrement des fichiers dans le dossier des factures (FACTURES_UPLOAD_DIR, seuls les noms vont en base).
         $docs = [];
         foreach (self::DOCS_SIMPLES as $champ) {
             if ($fichiers[$champ]) {
@@ -62,8 +68,8 @@ class FactureController extends Controller
             'numero_facture' => $v['numero_facture'],
             'date_facture' => $v['date_facture'],
             'ice_fournisseur' => $v['ice_fournisseur'],
-            'numero_bc' => implode(', ', $v['numero_bc']),
-            'numero_bl' => implode(', ', $v['numero_bl']),
+            'numero_bc' => $this->ouNull(implode(', ', $v['numero_bc'])),
+            'numero_bl' => $this->ouNull(implode(', ', $v['numero_bl'])),
             'date_bl' => $v['date_bl'],
             'objet_facture' => $this->ouNull($v['objet_facture'] ?? null),
             'type_facture' => $v['type_facture'],
@@ -91,9 +97,7 @@ class FactureController extends Controller
             $this->supprimerFichiers(array_merge(array_values($docs), $docsBonCommande));
 
             if (($e->errorInfo[1] ?? null) === 1062) {
-                throw ValidationException::withMessages([
-                    'numero_facture' => ["Ce numéro de facture ({$v['numero_facture']}) existe déjà. Veuillez vérifier le numéro saisi."],
-                ]);
+                throw ValidationException::withMessages($this->messageDoublon($e->getMessage(), $v));
             }
 
             throw $e;
@@ -106,6 +110,40 @@ class FactureController extends Controller
             'message' => 'Votre facture a été enregistrée avec succès. Elle sera traitée après vérification de conformité.',
             'facture' => $facture,
         ], 201);
+    }
+
+    /**
+     * Traduit une violation d'unicité MySQL (1062) en message de validation
+     * sur le bon champ.
+     *
+     * MySQL cite la contrainte fautive : « Duplicate entry 'X' for key 'K' ».
+     * La table n'impose l'unicité que sur numero_bl (index uk_numero_bl) ;
+     * numero_facture n'a aucune contrainte, des doublons y existent déjà.
+     *
+     * @param array<string, mixed> $v
+     * @return array<string, array<int, string>>
+     */
+    private function messageDoublon(string $erreurSql, array $v): array
+    {
+        if (str_contains($erreurSql, 'numero_bl')) {
+            $bl = implode(', ', $v['numero_bl'] ?: []);
+
+            return ['numero_bl' => [
+                $bl === ''
+                    ? "Un dépôt sans numéro de bon de livraison existe déjà. Renseignez le numéro du BL."
+                    : "Le numéro de bon de livraison ({$bl}) a déjà été enregistré sur une autre facture. Vérifiez les numéros saisis.",
+            ]];
+        }
+
+        if (str_contains($erreurSql, 'numero_facture')) {
+            return ['numero_facture' => [
+                "Ce numéro de facture ({$v['numero_facture']}) existe déjà. Veuillez vérifier le numéro saisi.",
+            ]];
+        }
+
+        return ['numero_facture' => [
+            'Ce dépôt reprend des informations déjà enregistrées. Vérifiez les numéros de facture et de bon de livraison.',
+        ]];
     }
 
     /**
@@ -200,7 +238,7 @@ class FactureController extends Controller
     }
 
     /**
-     * Enregistre un fichier dans public/uploads/factures et retourne son nom (même format que l'ancien script).
+     * Enregistre un fichier dans le dossier des factures et retourne son nom (même format que l'ancien script).
      */
     private function enregistrerFichier(UploadedFile $fichier, string $prefixe): string
     {
@@ -223,7 +261,7 @@ class FactureController extends Controller
 
     private function dossier(): string
     {
-        return public_path('uploads/factures');
+        return config('services.factures_upload_dir');
     }
 
     /**

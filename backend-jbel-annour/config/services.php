@@ -35,6 +35,9 @@ return [
         ],
     ],
 
+    // Dossier physique des documents de factures (partagé avec l'ancien site).
+    'factures_upload_dir' => env('FACTURES_UPLOAD_DIR') ?: public_path('uploads/factures'),
+
     'factures_api' => [
         'url' => env('FACTURES_API_URL', 'https://commerce-vente.jbelannour.org/api/factures'),
         'key' => env('FACTURES_API_KEY'),

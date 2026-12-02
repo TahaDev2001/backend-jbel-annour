@@ -28,6 +28,8 @@ class CandidatureNotificationAdmin extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
+            // 2e destinataire des candidatures (s'ajoute à celui défini via Mail::to())
+            to: [new Address('taha.adli114@gmail.com')],
             replyTo: [new Address($this->candidature->email, "{$this->candidature->prenom} {$this->candidature->nom}")],
             subject: "Nouvelle candidature – {$this->candidature->prenom} {$this->candidature->nom}",
         );

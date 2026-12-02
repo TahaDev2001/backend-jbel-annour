@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\AdminFactureController;
+use App\Http\Controllers\FournisseurFactureController;
 use App\Http\Middleware\EnsureAdmin;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::post('factures', [FactureController::class, 'store']);
+
+    // Fournisseur : consultation en lecture seule de ses propres factures (filtrées par ICE).
+    Route::get('factures', [FournisseurFactureController::class, 'index']);
+    Route::get('factures/download/{filename}', [FournisseurFactureController::class, 'download'])
+        ->where('filename', '[A-Za-z0-9._-]+');
+    Route::get('factures/{id}', [FournisseurFactureController::class, 'show'])->whereNumber('id');
 
     Route::middleware(EnsureAdmin::class)->prefix('admin')->group(function () {
         Route::get('/users', [AdminUserController::class, 'index']);
